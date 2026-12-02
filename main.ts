@@ -243,6 +243,13 @@ let nodes = 0, nodeBudget = 0;
 let bestPath = null, bestLen = 99;
 let rootState = null;
 const path1 = [], path2 = [];
+let order1 = ALL, order2 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+function setOrders(r) {
+  const faces = [0, 1, 2, 3, 4, 5].map(i => (i + r) % 6);
+  order1 = [];
+  for (const f of faces) for (let p = 0; p < 3; p++) order1.push(f * 3 + p);
+  order2 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].slice().sort((a, b) => faces.indexOf(FACE(P2[a])) - faces.indexOf(FACE(P2[b])));
+}
 
 function dfs2(cp, ep, sp, depth, lastFace) {
   if (cp === 0 && ep === 0 && sp === 0) {
@@ -253,7 +260,8 @@ function dfs2(cp, ep, sp, depth, lastFace) {
   if (depth === 0) return false;
   const h = Math.max(pruneCP[cp * 24 + sp], pruneEP[ep * 24 + sp]);
   if (h > depth) return false;
-  for (let i = 0; i < 10; i++) {
+  for (let k = 0; k < 10; k++) {
+    const i = order2[k];
     const m = P2[i], f = FACE(m);
     if (f === lastFace) continue;
     if (lastFace >= 0 && f === OPP[lastFace] && f < lastFace) continue;
@@ -285,7 +293,8 @@ function dfs1(tw, fl, sl, depth, lastFace) {
   if (depth === 0) return;
   const h = Math.max(pruneTS[tw * 495 + sl], pruneFS[fl * 495 + sl]);
   if (h > depth) return;
-  for (let m = 0; m < 18; m++) {
+  for (let k = 0; k < 18; k++) {
+    const m = order1[k];
     const f = FACE(m);
     if (f === lastFace) continue;
     if (lastFace >= 0 && f === OPP[lastFace] && f < lastFace) continue;
@@ -303,14 +312,18 @@ function solveState(st, budget) {
   const tw = twistCoord(st.co), fl = flipCoord(st.eo), sl = sliceCoord(st.ep);
   const lb = Math.max(pruneTS[tw * 495 + sl], pruneFS[fl * 495 + sl]);
   try {
-    for (let maxD1 = 12; maxD1 <= 16; maxD1 += 2) {
+    let round = 0;
+    while (true) {
+      setOrders(round);
+      const maxD1 = 12 + (round % 7); // cycle 12..18: deeper phase 1 sometimes pays
       for (let d1 = lb; d1 <= maxD1; d1++) {
         path1.length = 0;
         dfs1(tw, fl, sl, d1, -1);
         if (bestPath && bestLen <= lb + 1) return bestPath;
       }
-      if (!bestPath) continue; // no solution yet: widen phase 1
-      if (nodes > nodeBudget) break;
+      if (!bestPath) { round++; if (round > 6) break; continue; }
+      if (nodes > nodeBudget - 1) break;
+      round++;
     }
   } catch (e) { if (e !== BUDGET_EX) throw e; }
   if (!bestPath) { // last resort: allow a longer phase 2
@@ -353,7 +366,7 @@ function solveCube(facelets, budget) {
 // ---------------------------------------------------------------------------
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const PER_CUBE_BUDGET = 4000000;
+const PER_CUBE_BUDGET = 14000000;
 for (const id of readdirSync(I).sort()) {
   const facelets = readFileSync(join(I, id, 'cube.txt'), 'utf8').trim();
   const sol = solveCube(facelets, PER_CUBE_BUDGET);
